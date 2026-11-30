@@ -24,7 +24,8 @@ Structured, direct employer listings. One adapter per platform covers every comp
 | Recruitee | `{company}.recruitee.com/api/offers/` (public careers API) | live |
 | BambooHR | `{company}.bamboohr.com/careers/list`, then `/careers/{id}/detail` (careers page JSON); many small companies | live |
 | Breezy HR, JazzHR, Personio, Teamtailor, Jobvite, Pinpoint, Rippling | Public careers feeds; endpoints confirmed one at a time | planned |
-| iCIMS, SuccessFactors, Oracle (Taleo), Eightfold, Dayforce, UKG | The JSON or HTML their careers pages load; harder, confirmed one at a time | planned |
+| Oracle Recruiting Cloud | GET `{tenant}.fa.{region}.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions` with `finder=findReqs;siteNumber={site}` (the JSON the Candidate Experience page loads), 200 per page with country codes and posting dates, then one detail request per new US job. Token `host/site`; sites from the careers link, else `recruitingCESites`. Hilton, Macy's, Albertsons, Emerson and others | live |
+| iCIMS, SuccessFactors, Taleo, Eightfold, Phenom, Dayforce, UKG | The JSON or HTML their careers pages load; harder, confirmed one at a time | planned |
 
 ## Tier 2: company career pages
 
@@ -72,7 +73,16 @@ Adapters are per platform, so coverage grows by finding more company boards.
 - **Common Crawl index** (`index.commoncrawl.org`): search crawled URLs on ATS hosts (`jobs.lever.co/*`, `jobs.ashbyhq.com/*`, `boards.greenhouse.io/*`, `*.myworkdayjobs.com` and so on) and extract board names. One crawl's first 5,000 Lever URLs yielded 267 distinct boards. The service is often overloaded (504s), so discovery runs slowly in the background, resumes where it stopped, and retries.
 - **Verification:** each candidate board is probed once through the rate-limited fetcher and added as a company only if it has open jobs. Rejected candidates are retried after 30 days.
 - **Manual:** paste a board link on Settings → Job sources, paste many under Company discovery, or run `./scripts/dev.sh discover <file>`.
-- **Status:** live for all eight live Tier 1 platforms (Common Crawl, links in postings, manual). Workday tenants have no public directory, so the first ones were found by probing well-known employers' careers URLs (November 2026: 22 of 30 guesses were real, from Capital One to CVS Health with 18,000 jobs). No ATS host publishes a sitemap of boards (checked November 2026).
+- **Status:** live for the Tier 1 platforms (Common Crawl for the first eight; links in postings, the careers-site detector and manual for all, Oracle included). Workday tenants have no public directory, so the first ones were found by probing well-known employers' careers URLs (November 2026: 22 of 30 guesses were real, from Capital One to CVS Health with 18,000 jobs). No ATS host publishes a sitemap of boards (checked November 2026).
+
+## Employer career sites: which platform each runs on
+
+Coverage depends on two things: how many hiring platforms we read, and how many employers on them we know. To measure both, the worker checks employers' own websites (`core::jobs::employer_sites`):
+
+- **Which sites:** a benchmark of US employers from Wikidata (1,000 or more employees, with a website; about 1,700), plus companies we only know through job boards (their website from Wikidata facts).
+- **How:** read `robots.txt`, the home page, its careers link and one more page toward the job list (at most five pages), and recognize the platform from where links and redirects lead: the nine we read, and about 25 we don't yet (iCIMS, Eightfold, Phenom, SuccessFactors, Taleo, ADP, UKG, Dayforce, Avature, Jobvite, Paylocity, Paycom, BrassRing...), or schema.org JobPosting data with no platform.
+- **Then:** a platform we read becomes a discovery candidate (verified and added like any other); the others are counted. `./scripts/dev.sh coverage` shows the split, which is how the next adapter is chosen. Each site is checked again after 30 days.
+- **Verification** of discovered boards now runs beside the regular checks (3 at a time, Workday first) instead of only in idle slots, which had left about 18,500 boards waiting.
 
 ## Cross-cutting
 

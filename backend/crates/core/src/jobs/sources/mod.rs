@@ -6,6 +6,7 @@ pub mod ashby;
 pub mod bamboohr;
 pub mod greenhouse;
 pub mod lever;
+pub mod oracle;
 pub mod recruitee;
 pub mod smartrecruiters;
 pub mod workable;
@@ -66,6 +67,7 @@ pub async fn list(
         Platform::Workable => Full(workable::fetch_all(fetcher, token).await?),
         Platform::Recruitee => Full(recruitee::fetch_all(fetcher, token).await?),
         Platform::Bamboohr => Partial(bamboohr::list(fetcher, token).await?),
+        Platform::Oracle => Partial(oracle::list(fetcher, token).await?),
     })
 }
 
@@ -78,6 +80,7 @@ pub async fn count(
 ) -> Result<usize, FetchError> {
     match platform {
         Platform::Workday => workday::count(fetcher, token).await,
+        Platform::Oracle => oracle::count(fetcher, token).await,
         Platform::Smartrecruiters => {
             let page = smartrecruiters::fetch_page(fetcher, token, 0).await?;
             Ok(page.total_found.max(page.content.len()))
@@ -122,6 +125,14 @@ pub async fn details(
             each(
                 new.iter()
                     .map(|s| bamboohr::detail(fetcher, token, s))
+                    .collect(),
+            )
+            .await
+        }
+        Platform::Oracle => {
+            each(
+                new.iter()
+                    .map(|s| oracle::detail(fetcher, token, s))
                     .collect(),
             )
             .await
@@ -223,8 +234,8 @@ pub async fn board_name(fetcher: &Fetcher, platform: Platform, token: &str) -> O
             .offers
             .into_iter()
             .find_map(|o| o.company_name)?,
-        // Neither has a reliable name to read; the token is used.
-        Platform::Workday | Platform::Bamboohr => return None,
+        // None has a reliable name to read; the token is used.
+        Platform::Workday | Platform::Bamboohr | Platform::Oracle => return None,
     };
     let name = name.trim().to_owned();
     let generic = [
@@ -241,9 +252,11 @@ pub async fn board_name(fetcher: &Fetcher, platform: Platform, token: &str) -> O
 }
 
 /// A readable name from a board token: "open-ai" → "Open Ai". Used when the
-/// platform has no name to offer. For Workday's `tenant/wdN/site`, the tenant.
+/// platform has no name to offer. For Workday's `tenant/wdN/site`, the tenant;
+/// for Oracle's `host/site`, the host's first label (often a tenant code).
 pub fn display_name(token: &str) -> String {
     let token = token.split('/').next().unwrap_or(token);
+    let token = token.split('.').next().unwrap_or(token);
     token
         .split(['-', '_', '.'])
         .filter(|w| !w.is_empty())
@@ -269,6 +282,9 @@ pub fn plausible_token(token: &str) -> bool {
         "api", "v0", "v1", "static", "assets", "embed", "jobs", "search", "login", "privacy",
         "terms", "cdn", "www", "app", "help", "support", "blog", "docs", "careers",
     ];
+    if oracle::Site::parse(token).is_some() {
+        return true;
+    }
     SHAPE.is_match(token) && !NOT_BOARDS.contains(&token.to_lowercase().as_str())
 }
 
@@ -286,6 +302,7 @@ pub fn board_links(text: &str) -> Vec<(Platform, String)> {
             r"apply\.workable\.com",
             r"[a-z0-9-]+\.recruitee\.com",
             r"[a-z0-9-]+\.bamboohr\.com",
+            r"[a-z0-9-]+\.fa\.[a-z0-9-]+\.oraclecloud\.com",
         ];
         Regex::new(&format!(
             r#"(?i)https?://(?:{})/[^\s"'<>)]*"#,
@@ -297,6 +314,7 @@ pub fn board_links(text: &str) -> Vec<(Platform, String)> {
     for m in LINK.find_iter(text) {
         if let Some((platform, token)) =
             parse_board_url(m.as_str().trim_end_matches(['.', ',', ';', ':', '!', '?']))
+                .map(|(p, t)| (p, with_default_site(p, t)))
             && plausible_token(&token)
             && !found
                 .iter()
@@ -306,6 +324,15 @@ pub fn board_links(text: &str) -> Vec<(Platform, String)> {
         }
     }
     found
+}
+
+/// An Oracle link that named only the tenant gets the usual external site.
+fn with_default_site(platform: Platform, token: String) -> String {
+    if platform == Platform::Oracle && !token.contains('/') {
+        format!("{token}/{}", oracle::DEFAULT_SITE)
+    } else {
+        token
+    }
 }
 
 /// Recognizes a public job-board URL and returns its platform and token, e.g.
@@ -406,10 +433,30 @@ pub fn parse_board_url(input: &str) -> Option<(Platform, String)> {
         }
         h if h.ends_with(".recruitee.com") => (Platform::Recruitee, subdomain(h)?),
         h if h.ends_with(".bamboohr.com") => (Platform::Bamboohr, subdomain(h)?),
+        h if oracle::is_oracle_host(h) => (Platform::Oracle, oracle_token(h, &url)?),
         _ => return None,
     };
     let token = token.trim().to_owned();
     (!token.is_empty()).then_some((platform, token))
+}
+
+/// `host/site` from an Oracle careers or API URL:
+/// `/hcmUI/CandidateExperience/en/sites/CX_1001/…` or `…siteNumber=CX_1001…`.
+/// A link to the tenant with no site gives just the host; the detector
+/// resolves it (see `oracle::resolve_site`).
+fn oracle_token(host: &str, url: &url::Url) -> Option<String> {
+    static SITE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)(?:/sites/|siteNumber=)([A-Za-z0-9_-]{1,40})").unwrap());
+    let path = url.path();
+    let lower = path.to_lowercase();
+    if !lower.starts_with("/hcmui") && !lower.starts_with("/hcmrestapi") {
+        return None;
+    }
+    let full = format!("{path}?{}", url.query().unwrap_or("")).replace("%3D", "=");
+    Some(match SITE.captures(&full) {
+        Some(c) => format!("{host}/{}", &c[1]),
+        None => host.to_owned(),
+    })
 }
 
 /// `acme` from `acme.recruitee.com`; the platform's own hosts don't count.
@@ -459,6 +506,9 @@ pub fn careers_url(platform: Platform, token: &str) -> String {
         Platform::Workable => format!("https://apply.workable.com/{token}/"),
         Platform::Recruitee => format!("https://{token}.recruitee.com/"),
         Platform::Bamboohr => format!("https://{token}.bamboohr.com/careers"),
+        Platform::Oracle => oracle::Site::parse(token)
+            .map(|s| s.careers_url())
+            .unwrap_or_default(),
     }
 }
 
@@ -604,6 +654,33 @@ mod tests {
         ] {
             assert_eq!(parse_board_url(url), None, "{url}");
         }
+        let oracle = [
+            (
+                "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/42",
+                "acme.fa.us2.oraclecloud.com/CX_1001",
+            ),
+            (
+                "https://acme.fa.us2.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions?finder=findReqs;siteNumber=CX_1,limit=25",
+                "acme.fa.us2.oraclecloud.com/CX_1",
+            ),
+            (
+                "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience",
+                "acme.fa.us2.oraclecloud.com",
+            ),
+        ];
+        for (url, token) in oracle {
+            assert_eq!(
+                parse_board_url(url),
+                Some((Platform::Oracle, token.to_owned())),
+                "{url}"
+            );
+        }
+        assert_eq!(
+            parse_board_url("https://acme.fa.us2.oraclecloud.com/fscmUI/faces"),
+            None
+        );
+        assert!(plausible_token("acme.fa.us2.oraclecloud.com/CX_1001"));
+        assert_eq!(display_name("acme.fa.us2.oraclecloud.com/CX_1"), "Acme");
         assert!(plausible_token("nvidia/wd5/NVIDIAExternalCareerSite"));
         assert!(!plausible_token("a/b/c/d"));
         assert_eq!(display_name("nvidia/wd5/External"), "Nvidia");

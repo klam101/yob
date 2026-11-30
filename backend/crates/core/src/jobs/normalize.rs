@@ -108,17 +108,19 @@ pub fn infer_seniority(title: &str) -> Seniority {
 
 /// Employment type from a platform hint (Lever's "commitment") or the title.
 pub fn infer_employment(title: &str, hint: Option<&str>) -> EmploymentType {
+    // Whole words, so "Internal Auditor" and "Provider Contracting" don't count.
+    static INTERN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b(?:interns?|internships?|co-?ops?)\b").unwrap());
+    static PART_TIME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bpart[- ]?time\b").unwrap());
+    static CONTRACT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b(?:contract|contractor|temporary|temp|freelance|fixed[- ]term)\b").unwrap()
+    });
     let text = format!("{} {}", hint.unwrap_or(""), title).to_lowercase();
-    if text.contains("intern") || text.contains("co-op") {
+    if INTERN.is_match(&text) {
         EmploymentType::Internship
-    } else if text.contains("part-time") || text.contains("part time") {
+    } else if PART_TIME.is_match(&text) {
         EmploymentType::PartTime
-    } else if text.contains("contract")
-        || text.contains("temporary")
-        || text.contains("temp ")
-        || text.contains("freelance")
-        || text.contains("fixed term")
-    {
+    } else if CONTRACT.is_match(&text) {
         EmploymentType::Contract
     } else {
         EmploymentType::FullTime
@@ -864,6 +866,26 @@ mod tests {
             EmploymentType::PartTime
         );
         assert_eq!(infer_employment("Engineer", None), EmploymentType::FullTime);
+        assert_eq!(
+            infer_employment("Senior IT Internal Auditor", None),
+            EmploymentType::FullTime
+        );
+        assert_eq!(
+            infer_employment("Director of International Development", None),
+            EmploymentType::FullTime
+        );
+        assert_eq!(
+            infer_employment("Sr. Director, Provider Contracting", Some("Full time")),
+            EmploymentType::FullTime
+        );
+        assert_eq!(
+            infer_employment("Summer Interns 2027", None),
+            EmploymentType::Internship
+        );
+        assert_eq!(
+            infer_employment("Engineer (Contract-to-hire)", None),
+            EmploymentType::Contract
+        );
     }
 
     #[test]

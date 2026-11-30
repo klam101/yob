@@ -25,8 +25,13 @@ fn per_second(host: &str) -> i64 {
         // Shared, often overloaded public index; discovery also pauses
         // between pages.
         "index.commoncrawl.org" => 1,
-        // One host per Workday tenant, Recruitee and BambooHR company.
-        h if h.ends_with(".myworkdayjobs.com") || h.ends_with(".recruitee.com") => 2,
+        // One host per Workday and Oracle tenant, Recruitee and BambooHR company.
+        h if h.ends_with(".myworkdayjobs.com")
+            || h.ends_with(".recruitee.com")
+            || h.ends_with(".oraclecloud.com") =>
+        {
+            2
+        }
         _ => 1,
     }
 }
@@ -76,6 +81,13 @@ fn parse_json<T: DeserializeOwned>(body: String) -> Result<T, FetchError> {
     })
 }
 
+/// A fetched response: the URL it ended up at (after redirects) and its body.
+#[derive(Debug, Clone)]
+pub struct Page {
+    pub url: String,
+    pub body: String,
+}
+
 #[derive(Clone)]
 pub struct Fetcher {
     client: reqwest::Client,
@@ -109,8 +121,10 @@ impl Fetcher {
     /// GETs `url` and parses the JSON body, waiting for the host's rate limit
     /// and retrying transient failures.
     pub async fn get_json<T: DeserializeOwned>(&self, url: &str) -> Result<T, FetchError> {
-        self.request(url, None, &[], "application/json", MAX_ATTEMPTS, parse_json)
-            .await
+        self.request(url, None, &[], "application/json", MAX_ATTEMPTS, |p| {
+            parse_json(p.body)
+        })
+        .await
     }
 
     /// POSTs a JSON body and parses the JSON answer (Workday's job search),
@@ -126,7 +140,7 @@ impl Fetcher {
             &[],
             "application/json",
             MAX_ATTEMPTS,
-            parse_json,
+            |p| parse_json(p.body),
         )
         .await
     }
@@ -139,26 +153,28 @@ impl Fetcher {
         url: &str,
         headers: &[(&str, &str)],
     ) -> Result<T, FetchError> {
-        self.request(
-            url,
-            None,
-            headers,
-            "application/json",
-            MAX_ATTEMPTS,
-            parse_json,
-        )
+        self.request(url, None, headers, "application/json", MAX_ATTEMPTS, |p| {
+            parse_json(p.body)
+        })
         .await
     }
 
     /// GETs `url` as text (an HTML page), with the same limits and retries.
     pub async fn get_text(&self, url: &str) -> Result<String, FetchError> {
-        self.request(url, None, &[], "*/*", MAX_ATTEMPTS, Ok).await
+        self.request(url, None, &[], "*/*", MAX_ATTEMPTS, |p| Ok(p.body))
+            .await
+    }
+
+    /// GETs an HTML page once, following redirects, and returns where it
+    /// ended up as well (a careers link that lands on a hiring platform).
+    pub async fn get_page(&self, url: &str) -> Result<Page, FetchError> {
+        self.request(url, None, &[], "text/html,*/*", 1, Ok).await
     }
 
     /// One attempt only, for callers with their own, slower retry schedule
     /// (Common Crawl, which is often overloaded).
     pub async fn get_text_once(&self, url: &str) -> Result<String, FetchError> {
-        self.request(url, None, &[], "*/*", 1, Ok).await
+        self.request(url, None, &[], "*/*", 1, |p| Ok(p.body)).await
     }
 
     async fn request<T>(
@@ -168,7 +184,7 @@ impl Fetcher {
         headers: &[(&str, &str)],
         accept: &str,
         attempts: u32,
-        parse: impl Fn(String) -> Result<T, FetchError>,
+        parse: impl Fn(Page) -> Result<T, FetchError>,
     ) -> Result<T, FetchError> {
         let host = reqwest::Url::parse(url)
             .ok()
@@ -200,7 +216,7 @@ impl Fetcher {
         body: Option<&serde_json::Value>,
         headers: &[(&str, &str)],
         accept: &str,
-    ) -> Result<String, FetchError> {
+    ) -> Result<Page, FetchError> {
         let mut req = match body {
             Some(body) => self.client.post(url).json(body),
             None => self.client.get(url),
@@ -234,9 +250,15 @@ impl Fetcher {
             return Err(FetchError::Invalid(format!("HTTP {}", status.as_u16())));
         }
 
-        resp.text()
+        let final_url = resp.url().to_string();
+        let body = resp
+            .text()
             .await
-            .map_err(|e| FetchError::Network(e.without_url().to_string()))
+            .map_err(|e| FetchError::Network(e.without_url().to_string()))?;
+        Ok(Page {
+            url: final_url,
+            body,
+        })
     }
 
     /// Fixed one-second windows per host, counted in Redis so every worker

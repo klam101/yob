@@ -1170,7 +1170,7 @@ export interface components {
          * @description The hiring platform a company's job board runs on.
          * @enum {string}
          */
-        Platform: "greenhouse" | "lever" | "ashby" | "workday" | "smartrecruiters" | "workable" | "recruitee" | "bamboohr";
+        Platform: "greenhouse" | "lever" | "ashby" | "workday" | "smartrecruiters" | "workable" | "recruitee" | "bamboohr" | "oracle";
         Preferences: {
             /**
              * @description Not used by the feed until company data is collected.
@@ -1532,7 +1532,7 @@ export interface components {
          *     when no employer copy is tracked. The feed's Source filter.
          * @enum {string}
          */
-        Source: "greenhouse" | "lever" | "ashby" | "workday" | "smartrecruiters" | "workable" | "recruitee" | "bamboohr" | "himalayas" | "remotive" | "remoteok" | "usajobs";
+        Source: "greenhouse" | "lever" | "ashby" | "workday" | "smartrecruiters" | "workable" | "recruitee" | "bamboohr" | "oracle" | "himalayas" | "remotive" | "remoteok" | "usajobs";
         /** @description Totals over every tracked company. */
         SourcesSummary: {
             /** Format: int32 */

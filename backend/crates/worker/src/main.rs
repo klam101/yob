@@ -18,6 +18,8 @@ use yob_core::{
 /// Companies (or discovered boards) checked at once. Per-host rate limits
 /// in Redis keep any one job board from being hit too hard.
 const SLOTS: usize = 6;
+/// Discovered boards verified at once, beside the regular checks.
+const VERIFY_SLOTS: usize = 3;
 /// Pause when nothing is due. "Check now" in the app waits at most this long.
 const IDLE: Duration = Duration::from_secs(15);
 const PRUNE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -71,6 +73,17 @@ async fn main() -> anyhow::Result<()> {
     // Finds new company boards slowly in the background; progress is saved
     // per page, so stopping it at any point is safe.
     let crawl = tokio::spawn(discover::run_common_crawl(db.clone(), fetcher.clone()));
+    // Verifies discovered boards beside the regular checks.
+    let verifier = tokio::spawn(discover::run_verifier(
+        db.clone(),
+        fetcher.clone(),
+        VERIFY_SLOTS,
+    ));
+    // Finds which hiring platform employers' own career sites run on.
+    let sites = tokio::spawn(yob_core::jobs::employer_sites::run(
+        db.clone(),
+        fetcher.clone(),
+    ));
     // Company facts from Wikidata for the Company filters: a few hundred
     // companies at a time, then rests once every company is up to date.
     let facts = {
@@ -184,6 +197,8 @@ async fn main() -> anyhow::Result<()> {
     // the company is checked again later.
     running.abort_all();
     crawl.abort();
+    verifier.abort();
+    sites.abort();
     facts.abort();
     tracing::info!("worker stopped");
     Ok(())

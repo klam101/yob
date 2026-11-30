@@ -169,6 +169,7 @@ export const SOURCE: Option[] = [
   { value: "workable", label: "Workable" },
   { value: "recruitee", label: "Recruitee" },
   { value: "bamboohr", label: "BambooHR" },
+  { value: "oracle", label: "Oracle" },
   // Job boards: only jobs no tracked employer board has.
   { value: "himalayas", label: "Himalayas" },
   { value: "remotive", label: "Remotive" },

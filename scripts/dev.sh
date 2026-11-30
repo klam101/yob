@@ -47,6 +47,8 @@ Data
   redis            Open a Redis shell
   discover [file]  Show company discovery progress; with a file of job-board
                    links (one per line), queue them to be checked and added
+  coverage         How many US employers we read directly, and which hiring
+                   platforms their career sites run on (what to support next)
   reset-password   Set a new password for the login account (logs out every session)
   reset-db         Delete ALL database and volume data (asks first)
 EOF
@@ -319,6 +321,30 @@ cmd_reset_password() {
   fi
 }
 
+cmd_coverage() {
+  # Read-only report over employer_sites (filled by the worker).
+  docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -P pager=off' <<'SQL'
+\echo 'Employer career sites (benchmark: US employers with 1,000+ employees; board: companies only on job boards)'
+SELECT source, count(*) AS sites, count(*) FILTER (WHERE checked_at IS NOT NULL) AS checked,
+       count(*) FILTER (WHERE status = 'found') AS platform_found
+FROM employer_sites GROUP BY source ORDER BY source;
+\echo 'Platforms behind those career sites (supported: yob reads it; tracked: the board is a company we check)'
+SELECT s.platform, s.supported, count(*) AS sites, sum(s.employees) AS employees,
+       count(c.id) AS tracked
+FROM employer_sites s
+LEFT JOIN companies c ON s.supported AND c.platform = s.platform AND lower(c.board_token) = lower(s.token)
+WHERE s.status = 'found'
+GROUP BY s.platform, s.supported ORDER BY sites DESC;
+\echo 'Companies we check, by platform, and discovered boards waiting to be verified'
+SELECT c.platform, count(*) FILTER (WHERE c.active) AS companies,
+       (SELECT count(*) FROM company_candidates k WHERE k.platform = c.platform AND k.status = 'pending') AS waiting
+FROM companies c WHERE c.platform <> 'external' GROUP BY c.platform ORDER BY companies DESC;
+\echo 'Open jobs whose Apply link is a job board page (no employer copy found yet)'
+SELECT count(*) AS board_only_jobs FROM jobs j
+WHERE j.closed_at IS NULL AND j.in_scope AND j.feed IS NOT NULL;
+SQL
+}
+
 cmd_psql() {
   # Uses the container's own POSTGRES_USER and POSTGRES_DB.
   docker_tty compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
@@ -357,6 +383,7 @@ case "$command" in
   parse-resume) cmd_parse_resume "$@" ;;
   discover) cmd_discover "$@" ;;
   psql)     cmd_psql ;;
+  coverage) cmd_coverage ;;
   reset-password) cmd_reset_password ;;
   redis)    cmd_redis ;;
   reset-db) cmd_reset_db ;;

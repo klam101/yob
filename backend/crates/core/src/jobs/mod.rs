@@ -8,6 +8,7 @@
 
 pub mod company_facts;
 pub mod discover;
+pub mod employer_sites;
 pub mod extract;
 pub mod feeds;
 pub mod functions;

@@ -44,6 +44,7 @@ text_enum!(
         Workable => "workable",
         Recruitee => "recruitee",
         Bamboohr => "bamboohr",
+        Oracle => "oracle",
     }
 );
 text_enum!(
@@ -68,6 +69,7 @@ text_enum!(
         Workable => "workable",
         Recruitee => "recruitee",
         Bamboohr => "bamboohr",
+        Oracle => "oracle",
         Himalayas => "himalayas",
         Remotive => "remotive",
         Remoteok => "remoteok",
@@ -98,7 +100,8 @@ impl ApplyProcess {
                 Source::Recruitee,
                 Source::Bamboohr,
             ],
-            Self::Account => &[Source::Workday],
+            // Oracle asks for an email code and a candidate profile.
+            Self::Account => &[Source::Workday, Source::Oracle],
         }
     }
 }

@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "Id": "1001",
+      "Title": "Software Engineer II",
+      "ExternalPostedStartDate": "2026-11-20T15:30:00+00:00",
+      "PrimaryLocation": "Dallas, TX, United States",
+      "PrimaryLocationCountry": "US",
+      "JobSchedule": "Full time",
+      "WorkplaceType": "Remote",
+      "ExternalDescriptionStr": "<p>Example Co builds tools for its stores.</p>",
+      "ExternalResponsibilitiesStr": "<ul><li>Write and review code</li></ul>",
+      "ExternalQualificationsStr": "<ul><li>3+ years of experience.</li></ul>",
+      "requisitionFlexFields": [
+        { "Prompt": "Pay Range for Texas", "Value": "$110000.00 to $140000.00", "ControlType": "TextArea", "SequenceNumber": 10 },
+        { "Prompt": "Internal Code", "Value": "ABC-123", "ControlType": "TextArea", "SequenceNumber": 11 }
+      ],
+      "secondaryLocations": [
+        { "Name": "Austin, TX, United States", "CountryCode": "US" }
+      ]
+    }
+  ],
+  "count": 1,
+  "hasMore": false
+}

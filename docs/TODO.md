@@ -52,6 +52,14 @@ Goal: virtually every US or remote job from credible sources. No LinkedIn or Ind
 - [x] Feed at scale: trigram index for title search, cached facets, searchable Company filter
 - [x] Job sources page: discovery stats and a paginated company table
 - [x] Company names for Lever and Ashby boards, read from the board page title
+- [x] Employer career-site detector (`employer_sites`): benchmark of US employers from Wikidata plus board-only companies; recognizes the platform behind each careers site (8 supported, about 25 not yet) and queues supported boards; `./scripts/dev.sh coverage` report
+- [x] Discovered boards verified beside the regular checks (3 at a time, Workday first), not only in idle slots
+- [x] Oracle Recruiting Cloud adapter (first by the coverage report: 66 large employers) with pay ranges from its custom fields
+- [x] Companies found by the careers-site detector are named after the employer, not the board token
+- [x] Employment type matches whole words ("Internal Auditor" was an internship, "Provider Contracting" a contract)
+- [ ] Next adapters, in the order the coverage report shows: Phenom, Eightfold (CACI), iCIMS, SuccessFactors, Taleo, then ADP, UKG, Dayforce, Avature
+- [ ] Generic career-site reader for schema.org JobPosting sites (sitemap, robots.txt), for employers on no known platform
+- [ ] "Apply on Himalayas" label and an "Only jobs from employers' own sites" filter while a job exists only on a board
 - [ ] Confirm a full Common Crawl pass once the index is answering. On November 20, 2026 it answered 3 pages (1,291 Greenhouse candidates, 929 added as companies), then returned 504s through November 22
 - [ ] Measure `/jobs` at 200k+ jobs (release build) and add indexes where `EXPLAIN` shows scans
 - [ ] Tune the US scope lists from what lands out of scope (`SELECT locations … WHERE NOT in_scope`)
@@ -64,7 +72,7 @@ Goal: virtually every US or remote job from credible sources. No LinkedIn or Ind
 - [x] Salaries written as "187,500 USD – 364,000 USD" (Workday)
 - [ ] Workday tenants that stop listing at 2,000 jobs (NVIDIA, Target): split the listing by location facets
 - [ ] Find more Workday tenants (no public directory; Common Crawl `*.myworkdayjobs.com` is the main hope)
-- [ ] Later: Breezy, JazzHR, Personio, Teamtailor, Jobvite, iCIMS, SuccessFactors, Oracle, Eightfold
+- [ ] Later: Breezy, JazzHR, Personio, Teamtailor, Jobvite, iCIMS, SuccessFactors, Eightfold
 
 **Job board APIs**
 - [x] De-duplication: the employer's job wins (company + title + workplace or location); every listing kept as attribution in `job_sources`
@@ -180,7 +188,7 @@ Goal: virtually every US or remote job from credible sources. No LinkedIn or Ind
 - [ ] Log the application in the tracker on submit
 
 ### Later
-- [ ] Adapters for Eightfold, iCIMS, SuccessFactors and Oracle
+- [ ] Adapters for Eightfold, iCIMS and SuccessFactors (Oracle done)
 - [ ] Company data: industry, size, funding stage, founding year
 - [ ] Sponsorship likelihood from public H-1B filing data
 

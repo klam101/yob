@@ -2,12 +2,12 @@
 //! (two jobs per platform, descriptions shortened). The second Lever job has
 //! a `salaryRange` added by hand to cover that field.
 
-use chrono::{Datelike, TimeZone, Utc};
+use chrono::{Datelike, TimeZone, Timelike, Utc};
 use yob_core::jobs::{
     EmploymentType, Platform, SalaryPeriod, Workplace, normalize,
     sources::{
-        ashby, bamboohr, greenhouse, lever, parse_board_url, recruitee, smartrecruiters, workable,
-        workday,
+        ashby, bamboohr, greenhouse, lever, oracle, parse_board_url, recruitee, smartrecruiters,
+        workable, workday,
     },
 };
 
@@ -44,6 +44,46 @@ fn workday_list_and_detail() {
     assert_eq!(job.employment_type, EmploymentType::FullTime);
     assert_eq!(job.workplace, Workplace::Remote);
     assert_eq!(job.posted_at.day(), 19, "startDate is the posting date");
+}
+
+#[test]
+fn oracle_list_and_detail() {
+    let site = oracle::Site::parse("acme.fa.us2.oraclecloud.com/CX_1001").unwrap();
+    let search: oracle::Search = serde_json::from_str(&read("oracle_list.json")).unwrap();
+    let item = search.items.into_iter().next().unwrap();
+    assert_eq!(item.total_jobs_count, 3);
+    let now = Utc.with_ymd_and_hms(2026, 11, 22, 12, 0, 0).unwrap();
+    let stubs = oracle::parse_list(&site, item.requisition_list, now);
+    assert_eq!(stubs.len(), 2, "a job with no title is skipped");
+
+    let us = &stubs[0];
+    assert_eq!(us.source_job_id, "1001");
+    assert_eq!(
+        us.locations,
+        ["Dallas, TX, United States", "Austin, TX, United States"]
+    );
+    assert!(normalize::us_scope(&us.locations));
+    assert_eq!(
+        us.apply_url,
+        "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/1001"
+    );
+    assert_eq!(us.posted_at.day(), 20);
+    // Foreign-only jobs skip the detail request.
+    assert!(!normalize::us_scope(&stubs[1].locations));
+
+    let details: oracle::Details = serde_json::from_str(&read("oracle_detail.json")).unwrap();
+    let d = details.items.into_iter().next().unwrap();
+    let job = oracle::parse_detail(us, d, now);
+    assert!(job.description_text.contains("Example Co builds tools"));
+    assert!(job.description_text.contains("Write and review code"));
+    assert!(job.description_text.contains("3+ years"));
+    assert_eq!(job.employment_type, EmploymentType::FullTime);
+    assert_eq!(job.workplace, Workplace::Remote);
+    assert_eq!(job.posted_at.hour(), 15, "the exact posting time");
+    assert!(job.description_text.contains("Pay Range for Texas"));
+    assert!(!job.description_text.contains("ABC-123"), "only pay fields");
+    let salary = job.salary.expect("pay range read from the flex field");
+    assert_eq!((salary.min, salary.max), (110_000, 140_000));
 }
 
 #[test]
@@ -217,6 +257,7 @@ fn board_url_round_trip() {
         (Platform::Workable, "huggingface"),
         (Platform::Recruitee, "bunq"),
         (Platform::Bamboohr, "rei"),
+        (Platform::Oracle, "acme.fa.us2.oraclecloud.com/CX_1001"),
     ] {
         let url = yob_core::jobs::sources::careers_url(platform, token);
         assert_eq!(

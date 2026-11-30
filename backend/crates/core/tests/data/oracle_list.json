@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "SearchId": 1,
+      "Offset": 0,
+      "Limit": 200,
+      "TotalJobsCount": 3,
+      "SiteNumber": "CX_1001",
+      "requisitionList": [
+        {
+          "Id": "1001",
+          "Title": "Software Engineer II",
+          "PostedDate": "2026-11-20",
+          "PrimaryLocation": "Dallas, TX, United States",
+          "PrimaryLocationCountry": "US",
+          "WorkplaceType": "Hybrid",
+          "ShortDescriptionStr": "Build internal tools.",
+          "secondaryLocations": [
+            { "Name": "Austin, TX, United States", "CountryCode": "US" },
+            { "Name": "Dallas, TX, United States", "CountryCode": "US" }
+          ]
+        },
+        {
+          "Id": "1002",
+          "Title": "Store Manager",
+          "PostedDate": "2026-11-21",
+          "PrimaryLocation": "Toronto, ON, Canada",
+          "PrimaryLocationCountry": "CA",
+          "WorkplaceType": "On-site",
+          "secondaryLocations": []
+        },
+        {
+          "Id": "1003",
+          "Title": "  ",
+          "PostedDate": "2026-11-21",
+          "PrimaryLocation": "Reno, NV, United States",
+          "PrimaryLocationCountry": "US"
+        }
+      ]
+    }
+  ],
+  "count": 1,
+  "hasMore": false
+}

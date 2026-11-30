@@ -357,7 +357,7 @@ pub async fn refresh(
 async fn save(pool: &PgPool, id: Uuid, f: &Facts) -> sqlx::Result<()> {
     sqlx::query(
         "UPDATE companies SET wikidata_id = $2, industries = $3, org_type = $4, employees = $5,
-             founded = $6, hq_country = $7, facts_checked_at = now()
+             founded = $6, hq_country = $7, website = COALESCE($8, website), facts_checked_at = now()
          WHERE id = $1",
     )
     .bind(id)
@@ -367,6 +367,7 @@ async fn save(pool: &PgPool, id: Uuid, f: &Facts) -> sqlx::Result<()> {
     .bind(f.employees)
     .bind(f.founded)
     .bind(&f.hq_country)
+    .bind(&f.website)
     .execute(pool)
     .await?;
     Ok(())

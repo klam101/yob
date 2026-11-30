@@ -98,7 +98,7 @@ pub async fn claim_candidates(pool: &PgPool, limit: i64) -> sqlx::Result<Vec<Can
          WHERE id IN (
              SELECT id FROM company_candidates
              WHERE status IN ('pending', 'rejected') AND next_check_at <= now()
-             ORDER BY next_check_at
+             ORDER BY (platform = 'workday') DESC, (status = 'pending') DESC, next_check_at
              LIMIT $1
              FOR UPDATE SKIP LOCKED
          )
@@ -107,6 +107,34 @@ pub async fn claim_candidates(pool: &PgPool, limit: i64) -> sqlx::Result<Vec<Can
     .bind(limit)
     .fetch_all(pool)
     .await
+}
+
+/// Verifies discovered boards continuously, `parallel` at a time, beside the
+/// regular checks (which used to leave it only idle slots, so candidates
+/// piled up). Workday tenants go first: they're the big employers.
+pub async fn run_verifier(pool: PgPool, fetcher: Fetcher, parallel: usize) {
+    let mut running = tokio::task::JoinSet::new();
+    loop {
+        while running.len() >= parallel {
+            running.join_next().await;
+        }
+        match claim_candidates(&pool, 1).await {
+            Ok(mut due) if !due.is_empty() => {
+                let c = due.remove(0);
+                let (pool, fetcher) = (pool.clone(), fetcher.clone());
+                running.spawn(async move { verify(&pool, &fetcher, &c).await });
+            }
+            Ok(_) => {
+                if running.join_next().await.is_none() {
+                    tokio::time::sleep(Duration::from_secs(60)).await;
+                }
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "couldn't claim discovered boards");
+                tokio::time::sleep(Duration::from_secs(60)).await;
+            }
+        }
+    }
 }
 
 /// Probes one candidate board: a company if it has open jobs, otherwise
@@ -127,9 +155,12 @@ async fn verify_one(pool: &PgPool, fetcher: &Fetcher, c: &Candidate) -> sqlx::Re
             let company_id = match store::find_company(pool, platform, &c.token).await? {
                 Some(id) => id,
                 None => {
-                    let name = sources::board_name(fetcher, platform, &c.token)
-                        .await
-                        .unwrap_or_else(|| sources::display_name(&c.token));
+                    let name = match sources::board_name(fetcher, platform, &c.token).await {
+                        Some(n) => n,
+                        None => site_name(pool, platform, &c.token)
+                            .await?
+                            .unwrap_or_else(|| sources::display_name(&c.token)),
+                    };
                     let id = store::insert_company(pool, &name, platform, &c.token).await?;
                     tracing::info!(company = %name, platform = %c.platform, jobs, "discovered company");
                     id
@@ -153,6 +184,20 @@ async fn verify_one(pool: &PgPool, fetcher: &Fetcher, c: &Candidate) -> sqlx::Re
         .await
         .map(|_| ()),
     }
+}
+
+/// The employer's name from the careers-site detector, for platforms whose
+/// boards don't name the company (Workday, Oracle, BambooHR).
+async fn site_name(pool: &PgPool, platform: Platform, token: &str) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar(
+        "SELECT name FROM employer_sites
+         WHERE supported AND platform = $1 AND lower(token) = lower($2)
+         ORDER BY employees DESC NULLS LAST LIMIT 1",
+    )
+    .bind(platform.as_str())
+    .bind(token)
+    .fetch_optional(pool)
+    .await
 }
 
 async fn mark_added(pool: &PgPool, id: i64, company_id: Uuid, jobs: i32) -> sqlx::Result<()> {

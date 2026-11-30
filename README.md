@@ -50,6 +50,7 @@ Optional: to add US federal jobs from USAJOBS, get a free key at https://develop
 | `psql` | Opens a Postgres shell |
 | `redis` | Opens a Redis shell |
 | `discover [file]` | Shows company discovery progress. With a file of job-board links (one per line), queues them to be checked and added. Needs the API running |
+| `coverage` | Shows how many US employers we read directly, which hiring platforms their career sites run on (including ones we don't read yet), companies per platform, the verification backlog, and jobs whose Apply link is still a job board |
 | `reset-password` | Sets a new password for the login account from a prompt, and logs out every session. For when you forget it |
 | `reset-db` | Deletes all database data. Asks you to type `yes` first |
 
